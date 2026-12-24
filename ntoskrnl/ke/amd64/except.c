@@ -412,8 +412,31 @@ NTSTATUS
 NTAPI
 KeRaiseUserException(IN NTSTATUS ExceptionCode)
 {
-    UNIMPLEMENTED;
-    return STATUS_UNSUCCESSFUL;
+    ULONG_PTR OldRip;
+    PTEB Teb = KeGetCurrentThread()->Teb;
+    PKTRAP_FRAME TrapFrame = KeGetCurrentThread()->TrapFrame;
+
+    /* Make sure we can access the TEB */
+    _SEH2_TRY
+    {
+        /* Set the exception code */
+        Teb->ExceptionCode = ExceptionCode;
+    }
+    _SEH2_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
+    {
+        /* Return the exception code */
+        _SEH2_YIELD(return _SEH2_GetExceptionCode());
+    }
+    _SEH2_END;
+
+    /* Get the old RIP */
+    OldRip = TrapFrame->Rip;
+
+    /* Change it to the user-mode dispatcher */
+    TrapFrame->Rip = (ULONG_PTR)KeRaiseUserExceptionDispatcher;
+
+    /* Return the old RIP */
+    return (NTSTATUS)OldRip;
 }
 
 

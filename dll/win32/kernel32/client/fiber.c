@@ -26,6 +26,39 @@ C_ASSERT(FIELD_OFFSET(FIBER, ActivationContextStackPointer) == 0x2E8);
 C_ASSERT(RTL_FLS_MAXIMUM_AVAILABLE == FLS_MAXIMUM_AVAILABLE);
 #endif // _M_IX86
 
+#ifdef _M_AMD64
+/* These offsets are used by the assembly implementation in amd64/fiber.S */
+C_ASSERT(FIELD_OFFSET(FIBER, ExceptionList) == 0x08);
+C_ASSERT(FIELD_OFFSET(FIBER, StackBase) == 0x10);
+C_ASSERT(FIELD_OFFSET(FIBER, StackLimit) == 0x18);
+C_ASSERT(FIELD_OFFSET(FIBER, DeallocationStack) == 0x20);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext) == 0x30);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rcx) == 0xB0);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rdx) == 0xB8);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rbx) == 0xC0);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rsp) == 0xC8);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rbp) == 0xD0);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rsi) == 0xD8);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rdi) == 0xE0);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.R12) == 0x108);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.R13) == 0x110);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.R14) == 0x118);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.R15) == 0x120);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Rip) == 0x128);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Xmm6) == 0x230);
+C_ASSERT(FIELD_OFFSET(FIBER, FiberContext.Xmm15) == 0x2C0);
+C_ASSERT(FIELD_OFFSET(FIBER, GuaranteedStackBytes) == 0x500);
+C_ASSERT(FIELD_OFFSET(FIBER, FlsData) == 0x508);
+C_ASSERT(FIELD_OFFSET(FIBER, ActivationContextStackPointer) == 0x510);
+C_ASSERT(FIELD_OFFSET(TEB, ExceptionCode) == 0x2C0);
+C_ASSERT(FIELD_OFFSET(TEB, NtTib.ExceptionList) == 0x00);
+C_ASSERT(FIELD_OFFSET(TEB, NtTib.StackBase) == 0x08);
+C_ASSERT(FIELD_OFFSET(TEB, NtTib.StackLimit) == 0x10);
+C_ASSERT(FIELD_OFFSET(TEB, NtTib.FiberData) == 0x20);
+C_ASSERT(FIELD_OFFSET(TEB, NtTib.Self) == 0x30);
+C_ASSERT(RTL_FLS_MAXIMUM_AVAILABLE == FLS_MAXIMUM_AVAILABLE);
+#endif // _M_AMD64
+
 /* PRIVATE FUNCTIONS **********************************************************/
 
 VOID

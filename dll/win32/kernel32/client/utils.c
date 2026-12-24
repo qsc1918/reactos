@@ -627,8 +627,10 @@ BaseInitializeContext(IN PCONTEXT Context,
     /* Set the EFLAGS */
     Context->EFlags = 0x3000 | EFLAGS_INTERRUPT_MASK; /* IOPL 3 */
 
-    /* Set MXCSR */
+    /* Set MXCSR and initialize the floating point save area */
     Context->MxCsr = INITIAL_MXCSR;
+    Context->FltSave.ControlWord = INITIAL_FPCSR;
+    Context->FltSave.MxCsr = INITIAL_MXCSR;
 
     if (ContextType == 1)      /* For Threads */
     {
