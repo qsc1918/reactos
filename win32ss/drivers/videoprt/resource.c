@@ -941,6 +941,9 @@ VideoPortGetAccessRanges(
         {
             DeviceExtension->InterruptLevel = Descriptor->u.Interrupt.Level;
             DeviceExtension->InterruptVector = Descriptor->u.Interrupt.Vector;
+            DeviceExtension->InterruptMode =
+                (Descriptor->Flags & CM_RESOURCE_INTERRUPT_LATCHED) ?
+                Latched : LevelSensitive;
             if (Descriptor->ShareDisposition == CmResourceShareShared)
                 DeviceExtension->InterruptShared = TRUE;
             else
