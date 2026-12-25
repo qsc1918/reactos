@@ -1792,6 +1792,7 @@ typedef struct _KTHREAD
 #endif // ]
 #if defined(__REACTOS__) && defined(_M_AMD64) // HACK!
     XSAVE_FORMAT* StateSaveArea;
+    PVOID FloatingSaveBuffer;
 #endif
 } KTHREAD;
 

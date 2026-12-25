@@ -502,11 +502,57 @@ KeFlushEntireTb(IN BOOLEAN Invalid,
 
 }
 
+#define TAG_KE_FLOATING_SAVE 'SFLK'
+
 NTSTATUS
 NTAPI
 KxSaveFloatingPointState(OUT PKFLOATING_SAVE FloatingState)
 {
-    UNREFERENCED_PARAMETER(FloatingState);
+    PKTHREAD Thread = KeGetCurrentThread();
+    PULONG64 Base;
+    PVOID StateBuffer;
+    KIRQL OldIrql;
+
+    if (!FloatingState) return STATUS_INVALID_PARAMETER;
+
+    /* Nested saves are not supported, and we cannot block above DISPATCH */
+    if ((KeGetCurrentIrql() > DISPATCH_LEVEL) || (Thread->FloatingSaveBuffer))
+        return STATUS_UNSUCCESSFUL;
+
+    /* Allocate a 64-byte aligned XSAVE area, preceded by the old NPX state */
+    Base = ExAllocatePoolWithTag(NonPagedPool,
+                                 sizeof(ULONG64) + 64 + KeXStateLength,
+                                 TAG_KE_FLOATING_SAVE);
+    if (!Base) return STATUS_INSUFFICIENT_RESOURCES;
+
+    StateBuffer = ALIGN_UP_POINTER_BY((PUCHAR)Base + sizeof(ULONG64), 64);
+    Base[0] = Thread->NpxState;
+    Thread->FloatingSaveBuffer = Base;
+
+    KeRaiseIrql(DISPATCH_LEVEL, &OldIrql);
+
+    /* Save the live floating point state of the current CPU */
+    RtlZeroMemory(StateBuffer, KeXStateLength);
+    if (KeFeatureBits & KF_XSTATE)
+    {
+        _xsave64(StateBuffer,
+                 SharedUserData->XState.EnabledFeatures | XSTATE_MASK_LEGACY);
+    }
+    else
+    {
+        _fxsave64(StateBuffer);
+    }
+
+    /* Reset the FPU state for the caller */
+    __asm__ __volatile__("fninit");
+    _mm_setcsr(INITIAL_MXCSR);
+
+    /* Make sure the caller's FPU state is tracked across context switches */
+    if (!Thread->NpxState)
+        Thread->NpxState = (UCHAR)SharedUserData->XState.EnabledFeatures;
+
+    KeLowerIrql(OldIrql);
+
     return STATUS_SUCCESS;
 }
 
@@ -514,7 +560,38 @@ NTSTATUS
 NTAPI
 KxRestoreFloatingPointState(IN PKFLOATING_SAVE FloatingState)
 {
-    UNREFERENCED_PARAMETER(FloatingState);
+    PKTHREAD Thread = KeGetCurrentThread();
+    PULONG64 Base;
+    PVOID StateBuffer;
+    KIRQL OldIrql;
+
+    if (!FloatingState) return STATUS_INVALID_PARAMETER;
+
+    Base = Thread->FloatingSaveBuffer;
+    if (!Base) return STATUS_UNSUCCESSFUL;
+
+    StateBuffer = ALIGN_UP_POINTER_BY((PUCHAR)Base + sizeof(ULONG64), 64);
+
+    KeRaiseIrql(DISPATCH_LEVEL, &OldIrql);
+
+    /* Restore the floating point state saved earlier */
+    if (KeFeatureBits & KF_XSTATE)
+    {
+        _xrstor64(StateBuffer,
+                  SharedUserData->XState.EnabledFeatures | XSTATE_MASK_LEGACY);
+    }
+    else
+    {
+        _fxrstor64(StateBuffer);
+    }
+
+    Thread->NpxState = (UCHAR)Base[0];
+
+    KeLowerIrql(OldIrql);
+
+    Thread->FloatingSaveBuffer = NULL;
+    ExFreePoolWithTag(Base, TAG_KE_FLOATING_SAVE);
+
     return STATUS_SUCCESS;
 }
 
