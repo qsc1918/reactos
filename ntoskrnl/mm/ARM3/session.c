@@ -465,7 +465,10 @@ MiSessionInitializeWorkingSetList(VOID)
     PMMPDE PointerPde;
     MMPTE TempPte;
     MMPDE TempPde;
-    ULONG Color, Index;
+    ULONG Color;
+#ifndef _M_AMD64
+    ULONG Index;
+#endif
     PFN_NUMBER PageFrameIndex;
     PMM_SESSION_SPACE SessionGlobal;
     BOOLEAN AllocatedPageTable;
@@ -527,8 +530,8 @@ MiSessionInitializeWorkingSetList(VOID)
         MI_WRITE_VALID_PDE(PointerPde, TempPde);
 
         /* Add this into the list */
-        Index = ((ULONG_PTR)WorkingSetList - (ULONG_PTR)MmSessionBase) >> 22;
 #ifndef _M_AMD64
+        Index = ((ULONG_PTR)WorkingSetList - (ULONG_PTR)MmSessionBase) >> 22;
         MmSessionSpace->PageTables[Index] = TempPde;
 #endif
         /* Initialize the page directory page, and now zero the working set list itself */
@@ -730,9 +733,15 @@ MiSessionCreateInternal(OUT PULONG SessionId)
     PointerPde = MiAddressToPde(MmSessionSpace);
     ASSERT(PointerPde->u.Long == 0);
     MI_WRITE_VALID_PDE(PointerPde, TempPde);
+#ifdef _M_AMD64
+    MiInitializePfnForOtherProcess(SessionPageDirIndex,
+                                   PointerPde,
+                                   MiPdeToPpe(PointerPde)->u.Hard.PageFrameNumber);
+#else
     MiInitializePfnForOtherProcess(SessionPageDirIndex,
                                    PointerPde,
                                    SessionPageDirIndex);
+#endif
     ASSERT(MI_PFN_ELEMENT(SessionPageDirIndex)->u1.WsIndex == 0);
 
      /* Loop all the local PTEs for it */
@@ -781,7 +790,11 @@ MiSessionCreateInternal(OUT PULONG SessionId)
     MmSessionSpace->u.LongFlags = 0;
     MmSessionSpace->SessionId = *SessionId;
     MmSessionSpace->LocaleId = PsDefaultSystemLocaleId;
+#ifdef _M_AMD64
+    MmSessionSpace->SessionPageDirectoryIndex = MiPdeToPpe(PointerPde)->u.Hard.PageFrameNumber;
+#else
     MmSessionSpace->SessionPageDirectoryIndex = SessionPageDirIndex;
+#endif
     MmSessionSpace->Color = Color;
     MmSessionSpace->NonPageablePages = MiSessionCreateCharge;
     MmSessionSpace->CommittedPages = MiSessionCreateCharge;

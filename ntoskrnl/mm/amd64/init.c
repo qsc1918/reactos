@@ -264,6 +264,9 @@ MiInitializePageTable(VOID)
     /* Setup PPEs for system space view */
     MiMapPPEs(MiSystemViewStart, (PCHAR)MiSystemViewStart + MmSystemViewSize);
 
+    /* Setup PPEs for session space, so its PDEs can be accessed and installed */
+    MiMapPPEs(MmSessionBase, (PVOID)((ULONG_PTR)MiSessionSpaceEnd - 1));
+
     /* Setup the mapping PDEs */
     MiMapPDEs((PVOID)MI_MAPPING_RANGE_START, (PVOID)MI_MAPPING_RANGE_END);
 

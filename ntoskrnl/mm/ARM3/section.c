@@ -933,7 +933,10 @@ MiSessionCommitPageTables(IN PVOID StartVa,
                           IN PVOID EndVa)
 {
     KIRQL OldIrql;
-    ULONG Color, Index;
+    ULONG Color;
+#ifndef _M_AMD64
+    ULONG Index;
+#endif
     PMMPDE StartPde, EndPde;
     MMPDE TempPde = ValidKernelPdeLocal;
     PMMPFN Pfn1;
@@ -947,36 +950,75 @@ MiSessionCommitPageTables(IN PVOID StartVa,
     /* Get the start and end PDE, then loop each one */
     StartPde = MiAddressToPde(StartVa);
     EndPde = MiAddressToPde((PVOID)((ULONG_PTR)EndVa - 1));
+#ifdef _M_AMD64
+    /* Check if we don't already have a page table for it, increment count */
+    while (StartPde <= EndPde)
+    {
+        if (StartPde->u.Hard.Valid == 0) PageCount++;
+        StartPde++;
+    }
+#else
     Index = ((ULONG_PTR)StartVa - (ULONG_PTR)MmSessionBase) >> 22;
     while (StartPde <= EndPde)
     {
-#ifndef _M_AMD64
         /* If we don't already have a page table for it, increment count */
         if (MmSessionSpace->PageTables[Index].u.Long == 0) PageCount++;
-#endif
+
         /* Move to the next one */
         StartPde++;
         Index++;
     }
+#endif
 
     /* If there's no page tables to create, bail out */
     if (PageCount == 0) return STATUS_SUCCESS;
 
     /* Reset the start PDE and index */
     StartPde = MiAddressToPde(StartVa);
+#ifndef _M_AMD64
     Index = ((ULONG_PTR)StartVa - (ULONG_PTR)MmSessionBase) >> 22;
+#endif
 
     /* Loop each PDE while holding the working set lock */
 //  MiLockWorkingSet(PsGetCurrentThread(),
 //                   &MmSessionSpace->GlobalVirtualAddress->Vm);
 #ifdef _M_AMD64
-_WARN("MiSessionCommitPageTables halfplemented for amd64")
-    DBG_UNREFERENCED_LOCAL_VARIABLE(OldIrql);
-    DBG_UNREFERENCED_LOCAL_VARIABLE(Color);
-    DBG_UNREFERENCED_LOCAL_VARIABLE(TempPde);
-    DBG_UNREFERENCED_LOCAL_VARIABLE(Pfn1);
-    DBG_UNREFERENCED_LOCAL_VARIABLE(PageFrameNumber);
-    ASSERT(FALSE);
+    while (StartPde <= EndPde)
+    {
+        /* Check if we already have a page table */
+        if (StartPde->u.Hard.Valid == 0)
+        {
+            /* ReactOS check to avoid MiEnsureAvailablePageOrWait */
+            ASSERT(MmAvailablePages >= 32);
+
+            /* Acquire the PFN lock and grab a zero page */
+            OldIrql = MiAcquirePfnLock();
+            MI_SET_USAGE(MI_USAGE_PAGE_TABLE);
+            MI_SET_PROCESS2(PsGetCurrentProcess()->ImageFileName);
+            Color = (++MmSessionSpace->Color) & MmSecondaryColorMask;
+            PageFrameNumber = MiRemoveZeroPage(Color);
+            TempPde.u.Hard.PageFrameNumber = PageFrameNumber;
+
+            /* Initialize the PFN with the session page directory as parent */
+            MiInitializePfnForOtherProcess(PageFrameNumber,
+                                           (PMMPTE)StartPde,
+                                           MmSessionSpace->SessionPageDirectoryIndex);
+            MI_WRITE_VALID_PDE(StartPde, TempPde);
+
+            /* And now release the lock */
+            MiReleasePfnLock(OldIrql);
+
+            /* Get the PFN entry and make sure there's no event for it */
+            Pfn1 = MI_PFN_ELEMENT(PageFrameNumber);
+            ASSERT(Pfn1->u1.Event == NULL);
+
+            /* Increment the number of pages */
+            ActualPages++;
+        }
+
+        /* Move to the next PDE */
+        StartPde++;
+    }
 #else
     while (StartPde <= EndPde)
     {
