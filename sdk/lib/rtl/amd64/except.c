@@ -13,15 +13,11 @@
 
 /* PUBLIC FUNCTIONS **********************************************************/
 
-/*
-* @unimplemented
-*/
 PVOID
 NTAPI
 RtlpGetExceptionAddress(VOID)
 {
-    UNIMPLEMENTED;
-    return NULL;
+    return _ReturnAddress();
 }
 
 BOOLEAN

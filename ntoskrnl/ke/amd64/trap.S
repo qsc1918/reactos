@@ -18,6 +18,7 @@ EXTERN KiSystemFatalException:PROC
 EXTERN KiNpxNotAvailableFaultHandler:PROC
 EXTERN KiGeneralProtectionFaultHandler:PROC
 EXTERN KiXmmExceptionHandler:PROC
+EXTERN KiFloatingErrorFaultHandler:PROC
 EXTERN KiDeliverApc:PROC
 EXTERN KiDpcInterruptHandler:PROC
 EXTERN PsConvertToGuiThread:PROC
@@ -510,8 +511,17 @@ FUNC KiFloatingErrorFault
     /* Push pseudo error code */
     EnterTrap TF_SAVE_ALL
 
-    UNIMPLEMENTED KiFloatingErrorFault
-    int 3
+    /* Save the x87 status and control words for the C handler */
+    fnstsw ax
+    mov word ptr [rbp + KTRAP_FRAME_FaultAddress], ax
+    fnstcw word ptr [rbp + KTRAP_FRAME_FaultAddress + 2]
+
+    /* Call the C handler */
+    mov rcx, rbp
+    call KiFloatingErrorFaultHandler
+
+    /* Dispatch the exception */
+    DispatchException eax, 2, 0, [rbp + KTRAP_FRAME_FaultAddress], 0
 
     /* Return */
     ExitTrap TF_SAVE_ALL

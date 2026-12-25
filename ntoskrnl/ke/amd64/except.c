@@ -459,9 +459,63 @@ NTAPI
 KiNpxNotAvailableFaultHandler(
     IN PKTRAP_FRAME TrapFrame)
 {
-    UNIMPLEMENTED;
+    ULONG64 Cr0;
+
+    /* Clear TS/EM so that the FPU instruction can be retried */
+    Cr0 = __readcr0();
+    if (Cr0 & (CR0_TS | CR0_EM))
+    {
+        __writecr0(Cr0 & ~(CR0_TS | CR0_EM));
+        return STATUS_SUCCESS;
+    }
+
     KeBugCheckWithTf(TRAP_CAUSE_UNKNOWN, 13, 0, 0, 1, TrapFrame);
-    return -1;
+    return STATUS_UNSUCCESSFUL;
+}
+
+NTSTATUS
+NTAPI
+KiFloatingErrorFaultHandler(
+    IN PKTRAP_FRAME TrapFrame)
+{
+    USHORT StatusWord = *(PUSHORT)&TrapFrame->FaultAddress;
+    USHORT ControlWord = *(PUSHORT)((PUCHAR)&TrapFrame->FaultAddress + 2);
+    USHORT Error = StatusWord & ~ControlWord & 0x3F;
+
+    /* Kernel mode should never see an unmasked x87 exception */
+    if (!TrapFrame->PreviousMode)
+    {
+        KeBugCheckWithTf(TRAP_CAUSE_UNKNOWN, 13, 0, 0, 2, TrapFrame);
+    }
+
+    /* Translate the pending x87 exception into an NTSTATUS code */
+    if (Error & 0x01) /* Invalid operation */
+    {
+        return (StatusWord & 0x40) ? STATUS_FLOAT_STACK_CHECK
+                                   : STATUS_FLOAT_INVALID_OPERATION;
+    }
+    else if (Error & 0x02) /* Denormal operand */
+    {
+        return STATUS_FLOAT_INVALID_OPERATION;
+    }
+    else if (Error & 0x04) /* Zero divide */
+    {
+        return STATUS_FLOAT_DIVIDE_BY_ZERO;
+    }
+    else if (Error & 0x08) /* Overflow */
+    {
+        return STATUS_FLOAT_OVERFLOW;
+    }
+    else if (Error & 0x10) /* Underflow */
+    {
+        return STATUS_FLOAT_UNDERFLOW;
+    }
+    else if (Error & 0x20) /* Precision */
+    {
+        return STATUS_FLOAT_INEXACT_RESULT;
+    }
+
+    return STATUS_FLOAT_MULTIPLE_TRAPS;
 }
 
 static
